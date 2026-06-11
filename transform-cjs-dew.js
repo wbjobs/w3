@@ -382,25 +382,59 @@ module.exports = function ({ types: t }) {
         }  
       }
     }
-    // if we have a direct boolean in a ConditionalExpression, inline the truthy branch
-    else if (t.isConditionalExpression(parentNode) && path.node === parentNode.test && t.isBooleanLiteral(parentNode.test)) {
-      let consequent = path.parentPath.get('consequent');
-      let alternate = path.parentPath.get('alternate');
+    // if we have a direct boolean/undefined/null in a ConditionalExpression, inline the truthy branch
+    else if (t.isConditionalExpression(parentNode) && path.node === parentNode.test) {
+      let knownPredicate = false;
+      let truthy = false;
 
-      path.skip();
-
-      if (parentNode.test.value) {
-        alternate.data = 'dead';
-        path.parentPath.replaceWith(consequent);
+      if (t.isBooleanLiteral(parentNode.test)) {
+        knownPredicate = true;
+        truthy = parentNode.test.value;
       }
-      else {
-        consequent.data = 'dead';
-        path.parentPath.replaceWith(alternate);
+      if (t.isIdentifier(parentNode.test, { name: 'undefined' })) {
+        knownPredicate = true;
+        truthy = false;
+      }
+      if (t.isNullLiteral(parentNode.test)) {
+        knownPredicate = true;
+        truthy = false;
+      }
+
+      if (knownPredicate) {
+        let consequent = path.parentPath.get('consequent');
+        let alternate = path.parentPath.get('alternate');
+
+        path.skip();
+
+        if (truthy) {
+          alternate.data = 'dead';
+          path.parentPath.replaceWith(consequent);
+        }
+        else {
+          consequent.data = 'dead';
+          path.parentPath.replaceWith(alternate);
+        }
       }
     }
     else if (t.isUnaryExpression(parentNode) && parentNode.operator === 'typeof') {
       if (t.isIdentifier(path.node, { name: 'undefined' })) {
         path.parentPath.replaceWith(t.stringLiteral('undefined'));
+        dce(path.parentPath);
+      }
+      else if (t.isStringLiteral(path.node)) {
+        path.parentPath.replaceWith(t.stringLiteral('string'));
+        dce(path.parentPath);
+      }
+      else if (t.isNumericLiteral(path.node)) {
+        path.parentPath.replaceWith(t.stringLiteral('number'));
+        dce(path.parentPath);
+      }
+      else if (t.isBooleanLiteral(path.node)) {
+        path.parentPath.replaceWith(t.stringLiteral('boolean'));
+        dce(path.parentPath);
+      }
+      else if (t.isNullLiteral(path.node)) {
+        path.parentPath.replaceWith(t.stringLiteral('object'));
         dce(path.parentPath);
       }
     }
